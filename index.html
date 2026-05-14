@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ANALISIS VIDEO</title>
+  <style>
+    body { font-family: 'Segoe UI', Arial, sans-serif; background: #0f172a; color: white; margin: 0; padding: 20px; }
+    .container { max-width: 1300px; margin: auto; }
+    .card { background: #1e293b; padding: 25px; border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
+    .input-section { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+    .input-group { display: flex; flex-direction: column; gap: 8px; }
+    label { font-size: 14px; color: #94a3b8; }
+    input[type="file"], input[type="text"], input[type="number"] { padding: 12px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: white; outline: none; }
+    video { width: 100%; max-height: 400px; border-radius: 12px; background: black; margin-top: 10px; }
+    .action-buttons { display: flex; gap: 10px; margin-top: 20px; }
+    button { flex: 1; padding: 14px; border: none; border-radius: 12px; font-weight: bold; cursor: pointer; transition: 0.3s; }
+    #analyzeBtn { background: #0ea5e9; color: white; }
+    #exportBtn { background: #22c55e; color: white; }
+    .table-wrapper { margin-top: 30px; overflow-x: auto; border-radius: 12px; border: 1px solid #334155; }
+    table { width: 100%; border-collapse: collapse; min-width: 1200px; font-size: 13px; }
+    th { background: #334155; color: #38bdf8; padding: 15px; white-space: nowrap; }
+    td { padding: 12px; border-bottom: 1px solid #334155; text-align: center; vertical-align: middle; }
+    .log { margin-top: 20px; background: #020617; padding: 15px; border-radius: 10px; max-height: 150px; overflow-y: auto; font-family: monospace; color: #4ade80; }
+    canvas { display: none; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <div class="card">
+    <h1 style="text-align: center; color: #38bdf8;">Video Analyze</h1>
+    
+    <div class="input-section">
+      <div class="input-group">
+        <label>Pilih File Video</label>
+        <input type="file" id="videoInput" accept="video/*" />
+      </div>
+      <div class="input-group">
+        <label>Tautan / Video ID</label>
+        <input type="text" id="videoIdInput" placeholder="Masukkan Link atau ID Video..." />
+      </div>
+    </div>
+
+    <div class="input-section" style="grid-template-columns: 1fr 1fr 1fr 1fr 1fr;">
+      <div class="input-group">
+        <label>Titik Mulai (MM:SS:ms)</label>
+        <input type="text" id="startTime" value="00:00:000" />
+      </div>
+      <div class="input-group">
+        <label>Titik Selesai (MM:SS:ms)</label>
+        <input type="text" id="endTime" value="00:00:000" />
+      </div>
+      <div class="input-group">
+        <label>Kategori Isu</label>
+        <input type="text" id="categoryInput" placeholder="Contoh: Politik" />
+      </div>
+      <div class="input-group">
+        <label>Keyword</label>
+        <input type="text" id="keywordInput" value="Analysis" />
+      </div>
+      <div class="input-group">
+        <label>Tahun</label>
+        <input type="number" id="yearInput" value="2024" />
+      </div>
+    </div>
+
+    <video id="video" controls></video>
+    <canvas id="canvas"></canvas>
+
+    <div class="action-buttons">
+      <button id="analyzeBtn">START ANALISIS</button>
+      <button id="exportBtn">EKSPOR KE EXCEL</button>
+    </div>
+
+    <div class="log" id="log">Status: Siap. Masukkan video untuk memulai.</div>
+
+    <div class="table-wrapper">
+      <table id="resultTable">
+        <thead>
+          <tr>
+            <th>No</th>
+            <th>Video ID</th>
+            <th>Judul</th>
+            <th>Kategori Isu</th>
+            <th>Keyword</th>
+            <th>Tahun</th>
+            <th>Timestamp</th>
+            <th>Durasi Video</th>
+            <th>Frame Ke-</th>
+            <th>Screenshot</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+
+<script>
+  const videoInput = document.getElementById('videoInput');
+  const video = document.getElementById('video');
+  const analyzeBtn = document.getElementById('analyzeBtn');
+  const exportBtn = document.getElementById('exportBtn');
+  const log = document.getElementById('log');
+  const tableBody = document.getElementById('tableBody');
+  const canvas = document.getElementById('canvas');
+
+  let videoFile = null;
+  let fullDurationFormatted = "00:00:000";
+
+  function addLog(msg) {
+    const time = new Date().toLocaleTimeString();
+    log.innerHTML += `<div>[${time}] ${msg}</div>`;
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function formatTimeMS(seconds) {
+    const min = Math.floor(seconds / 60);
+    const sec = Math.floor(seconds % 60);
+    const ms = Math.round((seconds % 1) * 1000);
+    return `${min.toString().padStart(2, '0')}:${sec.toString().padStart(2, '0')}:${ms.toString().padStart(3, '0')}`;
+  }
+
+  function parseTimeToSeconds(timeStr) {
+    const parts = timeStr.split(':');
+    if (parts.length !== 3) return 0;
+    return (parseFloat(parts[0]) * 60) + parseFloat(parts[1]) + (parseFloat(parts[2]) / 1000);
+  }
+
+  // OTOMATISASI DURASI SAAT VIDEO DIUPLOAD
+  videoInput.addEventListener('change', (e) => {
+    videoFile = e.target.files[0];
+    if (videoFile) {
+      video.src = URL.createObjectURL(videoFile);
+      video.onloadedmetadata = () => {
+        fullDurationFormatted = formatTimeMS(video.duration);
+        // Mengisi input Titik Selesai secara otomatis
+        document.getElementById('endTime').value = fullDurationFormatted;
+        addLog(`Video "${videoFile.name}" dimuat. Durasi total: ${fullDurationFormatted}`);
+      };
+    }
+  });
+
+  async function waitSeek() {
+    return new Promise(resolve => {
+      const onSeeked = () => {
+        video.removeEventListener('seeked', onSeeked);
+        resolve();
+      };
+      video.addEventListener('seeked', onSeeked);
+    });
+  }
+
+  analyzeBtn.addEventListener('click', async () => {
+    if (!video.src) return alert("Pilih video dulu!");
+    
+    const startSec = parseTimeToSeconds(document.getElementById('startTime').value);
+    const endSec = Math.min(parseTimeToSeconds(document.getElementById('endTime').value), video.duration);
+
+    if (startSec >= endSec) return alert("Rentang waktu mulai tidak boleh lebih besar dari selesai!");
+
+    tableBody.innerHTML = '';
+    addLog(`Memulai analisis dari ${formatTimeMS(startSec)}...`);
+
+    const videoId = document.getElementById('videoIdInput').value || "N/A";
+    const category = document.getElementById('categoryInput').value || "-";
+    const keyword = document.getElementById('keywordInput').value;
+    const year = document.getElementById('yearInput').value;
+    const ctx = canvas.getContext('2d');
+
+    let counter = 1;
+    for (let currentPos = startSec; currentPos <= endSec; currentPos++) {
+      video.currentTime = currentPos;
+      await waitSeek();
+
+      canvas.width = video.videoWidth / 4; 
+      canvas.height = video.videoHeight / 4;
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const imgData = canvas.toDataURL('image/jpeg', 0.6);
+
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${counter}</td>
+        <td>${videoId}</td>
+        <td>${videoFile ? videoFile.name : 'Upload'}</td>
+        <td>${category}</td>
+        <td>${keyword}</td>
+        <td>${year}</td>
+        <td>${formatTimeMS(currentPos)}</td>
+        <td>${fullDurationFormatted}</td>
+        <td>${Math.floor(currentPos)}</td>
+        <td><img src="${imgData}" width="100" style="border-radius:4px;"></td>
+      `;
+      tableBody.appendChild(tr);
+      
+      addLog(`Menganalisis detik ke-${Math.floor(currentPos)}`);
+      counter++;
+      await new Promise(r => setTimeout(r, 10));
+    }
+    addLog("Analisis Selesai!");
+  });
+
+  exportBtn.addEventListener('click', async () => {
+    const rows = document.querySelectorAll('#tableBody tr');
+    if (rows.length === 0) return alert("Tidak ada data untuk diekspor!");
+
+    addLog("Mengekspor ke Excel, mohon tunggu...");
+
+    const workbook = new ExcelJS.Workbook();
+    const worksheet = workbook.addWorksheet('Analisis Video');
+
+    worksheet.columns = [
+      { header: 'No', key: 'no', width: 5 },
+      { header: 'Video ID', key: 'vid', width: 15 },
+      { header: 'Judul', key: 'title', width: 25 },
+      { header: 'Kategori Isu', key: 'cat', width: 15 },
+      { header: 'Keyword', key: 'key', width: 15 },
+      { header: 'Tahun', key: 'year', width: 10 },
+      { header: 'Timestamp', key: 'time', width: 15 },
+      { header: 'Durasi Video', key: 'dur', width: 15 },
+      { header: 'Frame Ke-', key: 'frame', width: 10 },
+      { header: 'Screenshot', key: 'img', width: 25 }
+    ];
+
+    worksheet.getRow(1).font = { bold: true };
+    worksheet.getRow(1).alignment = { vertical: 'middle', horizontal: 'center' };
+
+    for (let i = 0; i < rows.length; i++) {
+      const cells = rows[i].querySelectorAll('td');
+      const rowIndex = i + 2;
+
+      worksheet.addRow({
+        no: cells[0].innerText,
+        vid: cells[1].innerText,
+        title: cells[2].innerText,
+        cat: cells[3].innerText,
+        key: cells[4].innerText,
+        year: cells[5].innerText,
+        time: cells[6].innerText,
+        dur: cells[7].innerText,
+        frame: cells[8].innerText
+      });
+
+      const imgElement = cells[9].querySelector('img');
+      if (imgElement) {
+        const base64Data = imgElement.src.replace(/^data:image\/\w+;base64,/, "");
+        const imageId = workbook.addImage({ base64: base64Data, extension: 'jpeg' });
+
+        worksheet.addImage(imageId, {
+          tl: { col: 9, row: rowIndex - 1 },
+          ext: { width: 160, height: 90 }
+        });
+
+        worksheet.getRow(rowIndex).height = 80;
+        worksheet.getRow(rowIndex).alignment = { vertical: 'middle', horizontal: 'center' };
+      }
+    }
+
+    const buffer = await workbook.xlsx.writeBuffer();
+    saveAs(new Blob([buffer]), "Hasil_Analisis_Video.xlsx");
+    addLog("Ekspor Excel Berhasil!");
+  });
+</script>
+</body>
+</html>
