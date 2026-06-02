@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+
+  <meta charset="UTF-8">
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1.0">
+
+  <title>VGP Analysis</title>
+
+  <link rel="stylesheet"
+        href="{{ url_for('static',
+        filename='style.css') }}">
+
+</head>
+
+<body>
+
+<div class="container">
+
+  <div class="judul">
+    Sistem Analisis Visual Global Politics
+  </div>
+
+  <div class="subjudul">
+    Analisis Frame Video menggunakan AI
+  </div>
+
+  <!-- BUTTON -->
+  <div class="card">
+
+    <button class="btn-primary"
+            onclick="mulaiAnalisis()">
+
+      MULAI ANALISIS
+
+    </button>
+
+  </div>
+
+  <!-- LOG -->
+  <div class="card">
+
+    <h2>Log Realtime</h2>
+
+    <div class="log-box"
+         id="logBox">
+
+      Menunggu proses...
+
+    </div>
+
+  </div>
+
+  <!-- TABLE -->
+  <div class="card">
+
+    <div class="table-header">
+
+      <h2>Hasil Analisis</h2>
+
+      <button class="btn-success"
+              onclick="openTambahModal()">
+
+        + Tambah Data
+
+      </button>
+
+    </div>
+
+    <table>
+
+      <thead>
+
+        <tr>
+
+          <th>Video ID</th>
+          <th>Frame</th>
+          <th>A</th>
+          <th>G</th>
+          <th>S</th>
+          <th>N</th>
+          <th>T</th>
+          <th>Aksi</th>
+
+        </tr>
+
+      </thead>
+
+      <tbody id="tableBody">
+      </tbody>
+
+    </table>
+
+  </div>
+
+</div>
+
+<!-- MODAL -->
+<div class="modal"
+     id="modalForm">
+
+  <div class="modal-content">
+
+    <h2>Form Data</h2>
+
+    <input type="text"
+           id="Video_ID"
+           placeholder="Video ID">
+
+    <input type="text"
+           id="Frame"
+           placeholder="Frame">
+
+    <input type="text"
+           id="A"
+           placeholder="A">
+
+    <input type="text"
+           id="G"
+           placeholder="G">
+
+    <input type="text"
+           id="S"
+           placeholder="S">
+
+    <input type="text"
+           id="N"
+           placeholder="N">
+
+    <input type="text"
+           id="T"
+           placeholder="T">
+
+    <div class="modal-actions">
+
+      <button class="btn-danger"
+              onclick="closeModal()">
+
+        Batal
+
+      </button>
+
+      <button class="btn-success"
+              onclick="simpanData()">
+
+        Simpan
+
+      </button>
+
+    </div>
+
+  </div>
+
+</div>
+
+<script>
+
+let editIndex = null;
+
+async function mulaiAnalisis(){
+
+    await fetch("/start-analysis",{
+        method:"POST"
+    });
+
+    alert("Analisis dimulai");
+}
+
+async function loadLogs(){
+
+    const res =
+        await fetch("/logs");
+
+    const data =
+        await res.json();
+
+    document.getElementById(
+        "logBox"
+    ).innerText = data.join("");
+}
+
+setInterval(loadLogs,1000);
+
+async function loadResults(){
+
+    const res =
+        await fetch("/results");
+
+    const data =
+        await res.json();
+
+    const tbody =
+        document.getElementById(
+            "tableBody"
+        );
+
+    tbody.innerHTML = "";
+
+    data.forEach((item,index)=>{
+
+        tbody.innerHTML += `
+
+        <tr>
+
+            <td>${item.Video_ID}</td>
+            <td>${item.Frame}</td>
+            <td>${item.A}</td>
+            <td>${item.G}</td>
+            <td>${item.S}</td>
+            <td>${item.N}</td>
+            <td>${item.T}</td>
+
+            <td>
+
+                <button class="btn-warning"
+                        onclick="editData(${index},
+                        '${item.Video_ID}',
+                        '${item.Frame}',
+                        '${item.A}',
+                        '${item.G}',
+                        '${item.S}',
+                        '${item.N}',
+                        '${item.T}')">
+
+                    Edit
+
+                </button>
+
+                <button class="btn-danger"
+                        onclick="hapusData(${index})">
+
+                    Hapus
+
+                </button>
+
+            </td>
+
+        </tr>
+
+        `;
+    });
+}
+
+setInterval(loadResults,2000);
+
+function openTambahModal(){
+
+    editIndex = null;
+
+    document.getElementById(
+        "modalForm"
+    ).style.display = "flex";
+
+    kosongkanForm();
+}
+
+function closeModal(){
+
+    document.getElementById(
+        "modalForm"
+    ).style.display = "none";
+}
+
+function kosongkanForm(){
+
+    document.getElementById("Video_ID").value = "";
+    document.getElementById("Frame").value = "";
+    document.getElementById("A").value = "";
+    document.getElementById("G").value = "";
+    document.getElementById("S").value = "";
+    document.getElementById("N").value = "";
+    document.getElementById("T").value = "";
+}
+
+function editData(
+    index,
+    video,
+    frame,
+    A,
+    G,
+    S,
+    N,
+    T
+){
+
+    editIndex = index;
+
+    document.getElementById(
+        "modalForm"
+    ).style.display = "flex";
+
+    document.getElementById(
+        "Video_ID"
+    ).value = video;
+
+    document.getElementById(
+        "Frame"
+    ).value = frame;
+
+    document.getElementById(
+        "A"
+    ).value = A;
+
+    document.getElementById(
+        "G"
+    ).value = G;
+
+    document.getElementById(
+        "S"
+    ).value = S;
+
+    document.getElementById(
+        "N"
+    ).value = N;
+
+    document.getElementById(
+        "T"
+    ).value = T;
+}
+
+async function simpanData(){
+
+    const data = {
+
+        Video_ID:
+            document.getElementById(
+                "Video_ID"
+            ).value,
+
+        Frame:
+            document.getElementById(
+                "Frame"
+            ).value,
+
+        A:
+            document.getElementById(
+                "A"
+            ).value,
+
+        G:
+            document.getElementById(
+                "G"
+            ).value,
+
+        S:
+            document.getElementById(
+                "S"
+            ).value,
+
+        N:
+            document.getElementById(
+                "N"
+            ).value,
+
+        T:
+            document.getElementById(
+                "T"
+            ).value
+    };
+
+    if(editIndex === null){
+
+        await fetch("/add",{
+
+            method:"POST",
+
+            headers:{
+                "Content-Type":
+                "application/json"
+            },
+
+            body:JSON.stringify(data)
+        });
+
+    }else{
+
+        await fetch(`/update/${editIndex}`,{
+
+            method:"POST",
+
+            headers:{
+                "Content-Type":
+                "application/json"
+            },
+
+            body:JSON.stringify(data)
+        });
+    }
+
+    closeModal();
+
+    loadResults();
+}
+
+async function hapusData(index){
+
+    if(confirm("Hapus data ini?")){
+
+        await fetch(`/delete/${index}`,{
+            method:"DELETE"
+        });
+
+        loadResults();
+    }
+}
+
+loadResults();
+
+</script>
+
+</body>
+</html>
